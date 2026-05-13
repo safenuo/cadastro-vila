@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, field_validator, model_validator
 from typing import List, Optional
 from datetime import datetime
 
@@ -17,7 +17,7 @@ class CadastroCreate(BaseModel):
     cpf: str
     genero: str
     cidade: str
-    estado: str
+    estado: Optional[str] = ""
     pais: str
     toma_cafe_especial: str
     quantas_xicaras: Optional[str] = ""
@@ -29,7 +29,6 @@ class CadastroCreate(BaseModel):
         "cpf",
         "genero",
         "cidade",
-        "estado",
         "pais",
         "toma_cafe_especial",
         mode="before",
@@ -44,6 +43,12 @@ class CadastroCreate(BaseModel):
     @classmethod
     def normalize_email(cls, value):
         return value.strip().lower() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_estado_for_brasil(self):
+        if self.pais.strip().lower() == "brasil" and not (self.estado or "").strip():
+            raise ValueError("Estado/UF obrigatorio para Brasil.")
+        return self
 
 class CadastroUpdate(BaseModel):
     nome: Optional[str] = None
@@ -68,7 +73,6 @@ class CadastroUpdate(BaseModel):
         "cpf",
         "genero",
         "cidade",
-        "estado",
         "pais",
         "toma_cafe_especial",
         mode="before",

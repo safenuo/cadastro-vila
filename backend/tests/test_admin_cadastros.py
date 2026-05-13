@@ -92,6 +92,29 @@ def test_edit_cadastro_rejects_blank_required_field(client, auth_headers, create
     assert response.status_code == 400
 
 
+def test_edit_cadastro_rejects_brasil_with_invalid_estado(client, auth_headers, created_cadastro):
+    response = client.patch(
+        f"/api/admin/cadastro/{created_cadastro['id']}",
+        headers=auth_headers,
+        json={"pais": "Brasil", "estado": "Invalido"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_edit_cadastro_allows_foreign_country_without_estado(client, auth_headers, created_cadastro):
+    response = client.patch(
+        f"/api/admin/cadastro/{created_cadastro['id']}",
+        headers=auth_headers,
+        json={"pais": "Itália", "estado": ""},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pais"] == "Itália"
+    assert data["estado"] == ""
+
+
 def test_edit_missing_cadastro_returns_404(client, auth_headers):
     response = client.patch("/api/admin/cadastro/999", headers=auth_headers, json={"nome": "Inexistente"})
 

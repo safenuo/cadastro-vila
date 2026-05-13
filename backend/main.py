@@ -111,16 +111,71 @@ REQUIRED_CADASTRO_FIELDS = [
     "cpf",
     "genero",
     "cidade",
-    "estado",
     "pais",
     "toma_cafe_especial",
 ]
+BRAZILIAN_STATES = {
+    "AC": "Acre",
+    "AL": "Alagoas",
+    "AP": "Amapá",
+    "AM": "Amazonas",
+    "BA": "Bahia",
+    "CE": "Ceará",
+    "DF": "Distrito Federal",
+    "ES": "Espírito Santo",
+    "GO": "Goiás",
+    "MA": "Maranhão",
+    "MT": "Mato Grosso",
+    "MS": "Mato Grosso do Sul",
+    "MG": "Minas Gerais",
+    "PA": "Pará",
+    "PB": "Paraíba",
+    "PR": "Paraná",
+    "PE": "Pernambuco",
+    "PI": "Piauí",
+    "RJ": "Rio de Janeiro",
+    "RN": "Rio Grande do Norte",
+    "RS": "Rio Grande do Sul",
+    "RO": "Rondônia",
+    "RR": "Roraima",
+    "SC": "Santa Catarina",
+    "SP": "São Paulo",
+    "SE": "Sergipe",
+    "TO": "Tocantins",
+}
 
 
 def normalizar_header(value: str) -> str:
     normalized = unicodedata.normalize("NFKD", value or "")
     ascii_value = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     return re.sub(r"[^a-z0-9]+", " ", ascii_value.lower()).strip()
+
+
+def pais_e_brasil(value: str) -> bool:
+    return (value or "").strip().lower() == "brasil"
+
+
+def normalizar_estado_brasileiro(value: str) -> str | None:
+    raw = (value or "").strip()
+    if not raw:
+        return None
+    upper = raw.upper()
+    if upper in BRAZILIAN_STATES:
+        return BRAZILIAN_STATES[upper]
+    normalized = normalizar_header(raw)
+    for state_name in BRAZILIAN_STATES.values():
+        if normalizar_header(state_name) == normalized:
+            return state_name
+    return None
+
+
+def validar_estado_por_pais(pais: str, estado: str) -> str:
+    if not pais_e_brasil(pais):
+        return (estado or "").strip()
+    estado_normalizado = normalizar_estado_brasileiro(estado)
+    if not estado_normalizado:
+        raise HTTPException(status_code=400, detail="Estado/UF obrigatorio e deve ser um estado brasileiro valido.")
+    return estado_normalizado
 
 
 def normalizar_email(value: str) -> str:
@@ -164,7 +219,6 @@ def validar_dados_importacao(row: dict) -> list:
         "cpf": "CPF",
         "genero": "Genero",
         "cidade": "Cidade",
-        "estado": "Estado",
         "pais": "Pais",
         "toma_cafe_especial": "Toma cafe especial",
     }
@@ -175,6 +229,12 @@ def validar_dados_importacao(row: dict) -> list:
         errors.append("E-mail obrigatorio.")
     elif not email_valido(row["email"]):
         errors.append("E-mail invalido.")
+    if pais_e_brasil(row.get("pais", "")):
+        estado_normalizado = normalizar_estado_brasileiro(row.get("estado", ""))
+        if not estado_normalizado:
+            errors.append("Estado/UF obrigatorio e deve ser um estado brasileiro valido.")
+        else:
+            row["estado"] = estado_normalizado
     return errors
 
 
@@ -197,6 +257,7 @@ def criar_cadastro_model(row: dict) -> Cadastro:
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
         cidade=cadastro.cidade,
+        estado=cadastro.estado,
         pais=cadastro.pais,
     )
     return cadastro
@@ -213,6 +274,7 @@ def criar_cadastro(dados: CadastroCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Voce precisa autorizar o uso dos dados para continuar.")
 
     email = normalizar_email(str(dados.email))
+    estado = validar_estado_por_pais(dados.pais, dados.estado or "")
 
     # Verifica duplicata por e-mail
     existente = db.query(Cadastro).filter(func.lower(Cadastro.email) == email).first()
@@ -227,7 +289,7 @@ def criar_cadastro(dados: CadastroCreate, db: Session = Depends(get_db)):
         cpf=dados.cpf,
         genero=dados.genero,
         cidade=dados.cidade,
-        estado=dados.estado,
+        estado=estado,
         pais=dados.pais,
         toma_cafe_especial=dados.toma_cafe_especial,
         quantas_xicaras=dados.quantas_xicaras or "",
@@ -240,6 +302,7 @@ def criar_cadastro(dados: CadastroCreate, db: Session = Depends(get_db)):
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
         cidade=cadastro.cidade,
+        estado=cadastro.estado,
         pais=cadastro.pais
     )
     cadastro.credencial_png = credencial_bytes
@@ -325,7 +388,7 @@ async def preview_importar_csv(
     if not required.issubset(set(field_map.values())):
         raise HTTPException(
             status_code=400,
-            detail="CSV precisa conter nome, instituicao, email, cpf, genero, cidade, estado, pais e toma_cafe_especial.",
+            detail="CSV precisa conter nome, instituicao, email, cpf, genero, cidade, pais e toma_cafe_especial.",
         )
 
     existing_emails = {normalizar_email(email) for (email,) in db.query(Cadastro.email).all() if email}
@@ -428,6 +491,7 @@ def obter_credencial(cadastro_id: int, db: Session = Depends(get_db), admin: str
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
         cidade=cadastro.cidade,
+        estado=cadastro.estado,
         pais=cadastro.pais,
     )
     db.commit()
@@ -441,7 +505,7 @@ def obter_credencial(cadastro_id: int, db: Session = Depends(get_db), admin: str
 
 @app.get("/api/admin/credencial/{cadastro_id}/pdf")
 def obter_credencial_pdf(cadastro_id: int, db: Session = Depends(get_db), admin: str = Depends(require_admin)):
-    """Gera e retorna um PDF da etiqueta no tamanho fisico 100 mm x 62 mm."""
+    """Gera e retorna um PDF da etiqueta no tamanho fisico 62 mm x 29 mm."""
     cadastro = db.query(Cadastro).filter(Cadastro.id == cadastro_id).first()
     if not cadastro:
         raise HTTPException(status_code=404, detail="Cadastro nao encontrado.")
@@ -450,6 +514,7 @@ def obter_credencial_pdf(cadastro_id: int, db: Session = Depends(get_db), admin:
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
         cidade=cadastro.cidade,
+        estado=cadastro.estado,
         pais=cadastro.pais,
     )
     db.commit()
@@ -518,11 +583,13 @@ def editar_cadastro(
     for field in REQUIRED_CADASTRO_FIELDS:
         if not texto_obrigatorio(getattr(cadastro, field, "")):
             raise HTTPException(status_code=400, detail=f"{field} obrigatorio.")
+    cadastro.estado = validar_estado_por_pais(cadastro.pais, cadastro.estado)
 
     cadastro.credencial_png = gerar_credencial(
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
         cidade=cadastro.cidade,
+        estado=cadastro.estado,
         pais=cadastro.pais,
     )
     try:

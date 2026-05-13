@@ -60,7 +60,6 @@ def test_public_cadastro_rejects_blank_required_fields(client, cadastro_payload)
         "cpf",
         "genero",
         "cidade",
-        "estado",
         "pais",
         "toma_cafe_especial",
     ]
@@ -68,6 +67,30 @@ def test_public_cadastro_rejects_blank_required_fields(client, cadastro_payload)
     for field in required_fields:
         response = client.post("/api/cadastro", json={**cadastro_payload, field: "   "})
         assert response.status_code == 422
+
+
+def test_public_cadastro_rejects_brasil_without_estado(client, cadastro_payload):
+    response = client.post("/api/cadastro", json={**cadastro_payload, "pais": " Brasil ", "estado": ""})
+
+    assert response.status_code == 422
+
+
+def test_public_cadastro_rejects_brasil_with_invalid_estado(client, cadastro_payload):
+    response = client.post("/api/cadastro", json={**cadastro_payload, "pais": "Brasil", "estado": "Estado Invalido"})
+
+    assert response.status_code == 400
+
+
+def test_public_cadastro_allows_foreign_country_without_estado(client, cadastro_payload):
+    response = client.post(
+        "/api/cadastro",
+        json={**cadastro_payload, "email": "roma@example.com", "pais": "Itália", "estado": ""},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pais"] == "Itália"
+    assert data["estado"] == ""
 
 
 def test_public_cadastro_allows_empty_quantas_xicaras(client, cadastro_payload):

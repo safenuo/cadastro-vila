@@ -12,7 +12,7 @@ def test_authenticated_admin_can_get_credential_png(client, auth_headers, create
 
     img = Image.open(io.BytesIO(response.content))
     assert img.mode == "RGBA"
-    assert img.size == (1181, 732)
+    assert img.size == (732, 343)
     assert img.getpixel((0, 0))[3] == 0
 
 
@@ -31,7 +31,7 @@ def test_authenticated_admin_can_get_credential_pdf(client, auth_headers, create
     assert response.status_code == 200
     assert "application/pdf" in response.headers["content-type"]
     assert response.content.startswith(b"%PDF")
-    assert b"/MediaBox [ 0 0 283.4646 175.748" in response.content
+    assert b"/MediaBox [ 0 0 175.748 82.20472" in response.content
 
 
 def test_get_missing_credential_pdf_returns_404(client, auth_headers):

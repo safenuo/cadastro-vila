@@ -121,9 +121,10 @@ Campos obrigatorios:
 - `cpf`
 - `genero`
 - `cidade`
-- `estado`
 - `pais`
 - `toma_cafe_especial`
+
+O campo `estado` e obrigatorio apenas quando `pais` for Brasil. Nesse caso, o valor deve ser uma UF ou nome valido de estado brasileiro. Para paises diferentes de Brasil, `estado` pode ficar vazio.
 
 Exemplo:
 
@@ -131,6 +132,7 @@ Exemplo:
 nome,instituicao,email,cpf,genero,cidade,estado,pais,toma_cafe_especial,quantas_xicaras
 Maria Silva,UFU,maria@example.com,,Feminino,Uberlandia,MG,Brasil,Sim,2
 Joao Souza,UNIPAM,joao@example.com,,Masculino,Patos de Minas,MG,Brasil,Nao,
+Giulia Rossi,Universita,giulia@example.com,,Feminino,Roma,,Italia,Sim,
 ```
 
 Fluxo de uso:
@@ -155,7 +157,14 @@ Na tabela de cadastros:
 
 ## Etiqueta de Impressao
 
-A etiqueta gerada pelo backend usa o tamanho fisico de 100 mm x 62 mm em 300 dpi, com PNG aproximado de 1181 x 732 px e fundo transparente.
+A etiqueta gerada pelo backend usa o tamanho fisico de 62 mm x 29 mm em 300 dpi, com PNG aproximado de 732 x 343 px e fundo transparente.
+
+A etiqueta imprime somente quatro linhas textuais, alinhadas a esquerda:
+
+- `nome`
+- `instituicao`
+- `cidade`
+- `pais`
 
 Arquivo de logo usado na etiqueta:
 
@@ -168,12 +177,12 @@ Esse arquivo e um placeholder preto simples. Para substituir pela logo final, ma
 No admin, a visualizacao da etiqueta tem duas opcoes:
 
 - `Imprimir`: abre a impressao direta pelo navegador em uma janela limpa com a etiqueta.
-- `Baixar PDF`: baixa um PDF nativo da etiqueta com uma pagina no tamanho real de 100 mm x 62 mm.
+- `Baixar PDF`: baixa um PDF nativo da etiqueta com uma pagina no tamanho real de 62 mm x 29 mm.
 
 O botao de impressao direta usa este tamanho de pagina:
 
 ```css
-@page { size: 100mm 62mm; margin: 0; }
+@page { size: 62mm 29mm; margin: 0; }
 ```
 
 O PDF e gerado pelo endpoint autenticado:

@@ -1,6 +1,38 @@
 import { useState, useEffect, useRef } from 'react';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
 
+const ESTADOS_BRASILEIROS = [
+  'Acre',
+  'Alagoas',
+  'Amapá',
+  'Amazonas',
+  'Bahia',
+  'Ceará',
+  'Distrito Federal',
+  'Espírito Santo',
+  'Goiás',
+  'Maranhão',
+  'Mato Grosso',
+  'Mato Grosso do Sul',
+  'Minas Gerais',
+  'Pará',
+  'Paraíba',
+  'Paraná',
+  'Pernambuco',
+  'Piauí',
+  'Rio de Janeiro',
+  'Rio Grande do Norte',
+  'Rio Grande do Sul',
+  'Rondônia',
+  'Roraima',
+  'Santa Catarina',
+  'São Paulo',
+  'Sergipe',
+  'Tocantins',
+];
+
+const isBrasil = (pais) => String(pais || '').trim().toLowerCase() === 'brasil';
+
 export default function CadastroPage() {
   const [formData, setFormData] = useState({
     nome: '', instituicao: '', email: '', cpf: '', genero: '',
@@ -30,7 +62,11 @@ export default function CadastroPage() {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
+    setFormData(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value,
+      ...(name === 'pais' && !isBrasil(value) ? { estado: '' } : {}),
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -43,13 +79,16 @@ export default function CadastroPage() {
       ['cpf', 'CPF'],
       ['genero', 'genero'],
       ['cidade', 'cidade'],
-      ['estado', 'estado'],
       ['pais', 'pais'],
       ['toma_cafe_especial', 'resposta sobre cafe especial'],
     ];
     const missingField = requiredFields.find(([field]) => !String(formData[field] || '').trim());
     if (missingField) {
       setSubmitError(`Informe ${missingField[1]} para continuar.`);
+      return;
+    }
+    if (isBrasil(formData.pais) && !ESTADOS_BRASILEIROS.includes(formData.estado)) {
+      setSubmitError('Selecione um estado brasileiro válido para continuar.');
       return;
     }
     if (!formData.lgpd) {
@@ -163,15 +202,22 @@ export default function CadastroPage() {
                 <option value="Prefiro não dizer">Prefiro não dizer</option>
               </select>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className={`grid grid-cols-1 ${isBrasil(formData.pais) ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-6`}>
               <div>
                 <label className={labelClasses}>Cidade *</label>
                 <input type="text" name="cidade" value={formData.cidade} onChange={handleChange} required className={inputClasses} placeholder="Sua cidade" />
               </div>
-              <div>
-                <label className={labelClasses}>Estado *</label>
-                <input type="text" name="estado" value={formData.estado} onChange={handleChange} required className={inputClasses} placeholder="UF" />
-              </div>
+              {isBrasil(formData.pais) && (
+                <div>
+                  <label className={labelClasses}>Estado/UF *</label>
+                  <select name="estado" value={formData.estado} onChange={handleChange} required className={inputClasses}>
+                    <option value="">Selecione</option>
+                    {ESTADOS_BRASILEIROS.map(estado => (
+                      <option key={estado} value={estado}>{estado}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className={labelClasses}>País *</label>
                 <input type="text" name="pais" value={formData.pais} onChange={handleChange} required className={inputClasses} />

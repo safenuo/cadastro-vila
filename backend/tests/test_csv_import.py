@@ -73,6 +73,7 @@ def test_csv_confirm_imports_selected_valid_rows_and_generates_credentials(clien
 
     cadastros = client.get("/api/admin/cadastros", headers=auth_headers).json()
     assert cadastros[0]["email"] == "maria@example.com"
+    assert cadastros[0]["estado"] == "Minas Gerais"
 
     credential = client.get(f"/api/admin/credencial/{cadastros[0]['id']}", headers=auth_headers)
     assert credential.status_code == 200
@@ -114,6 +115,35 @@ def test_csv_preview_blocks_missing_required_fields_except_quantas_and_lgpd(clie
     row = response.json()["rows"][0]
     assert row["status"] == "error"
     assert any("Instituicao obrigatorio" in error for error in row["errors"])
+
+
+def test_csv_preview_requires_valid_estado_for_brasil(client, auth_headers):
+    content = "\n".join([
+        "nome,instituicao,email,cpf,genero,cidade,estado,pais,toma cafe especial",
+        "Maria Silva,UFU,maria@example.com,111,Feminino,Uberlandia,,Brasil,Sim",
+        "Joao Silva,UFU,joao@example.com,222,Masculino,Uberlandia,Atlantida,Brasil,Sim",
+    ])
+
+    response = client.post("/api/admin/importar-csv/preview", headers=auth_headers, files=csv_file(content))
+
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    assert [row["status"] for row in rows] == ["error", "error"]
+    assert all(any("Estado/UF obrigatorio" in error for error in row["errors"]) for row in rows)
+
+
+def test_csv_preview_allows_foreign_country_without_estado(client, auth_headers):
+    content = "\n".join([
+        "nome,instituicao,email,cpf,genero,cidade,pais,toma cafe especial",
+        "Giulia Rossi,Universita,giulia@example.com,111,Feminino,Roma,Itália,Nao",
+    ])
+
+    response = client.post("/api/admin/importar-csv/preview", headers=auth_headers, files=csv_file(content))
+
+    assert response.status_code == 200
+    row = response.json()["rows"][0]
+    assert row["status"] == "valid"
+    assert row["estado"] == ""
 
 
 def test_csv_confirm_ignores_database_duplicates(client, auth_headers, created_cadastro):

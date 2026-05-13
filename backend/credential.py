@@ -13,8 +13,8 @@ LOGO_PRETA_PATH = os.path.join(FIGURAS_DIR, "logo_preto_branco.png")
 
 LABEL_DPI = 300
 MM_PER_INCH = 25.4
-LABEL_WIDTH_MM = 100
-LABEL_HEIGHT_MM = 62
+LABEL_WIDTH_MM = 62
+LABEL_HEIGHT_MM = 29
 LABEL_WIDTH_PX = round((LABEL_WIDTH_MM / MM_PER_INCH) * LABEL_DPI)
 LABEL_HEIGHT_PX = round((LABEL_HEIGHT_MM / MM_PER_INCH) * LABEL_DPI)
 
@@ -82,6 +82,52 @@ def _fit_font(draw: ImageDraw.ImageDraw, text: str, max_width: int, start_size: 
     return _font(min_size, bold=bold)
 
 
+def _ellipsize_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> str:
+    clean_text = " ".join((text or "").strip().split())
+    if not clean_text or _text_size(draw, clean_text, font)[0] <= max_width:
+        return clean_text
+
+    ellipsis = "..."
+    while clean_text and _text_size(draw, f"{clean_text}{ellipsis}", font)[0] > max_width:
+        clean_text = clean_text[:-1].rstrip()
+    return f"{clean_text}{ellipsis}" if clean_text else ellipsis
+
+
+def _fit_line(draw: ImageDraw.ImageDraw, text: str, max_width: int, start_pt: float, min_pt: float, bold: bool = False):
+    font = _fit_font(draw, text, max_width, _pt(start_pt), _pt(min_pt), bold=bold)
+    return _ellipsize_text(draw, text, font, max_width), font
+
+
+def _wrap_and_fit_lines(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int, max_lines: int):
+    return [_ellipsize_text(draw, line, font, max_width) for line in _wrap_text(draw, text, font, max_width, max_lines)]
+
+
+def _scaled_text_layout(draw: ImageDraw.ImageDraw, items, max_height: int):
+    scale = 1.0
+    best_layout = []
+    while scale >= 0.58:
+        gap = max(_mm(0.55), round(_mm(1.05) * scale))
+        layout = []
+        total_height = 0
+
+        for item in items:
+            font = _font(_pt(item["pt"] * scale), bold=item["bold"])
+            lines = _wrap_and_fit_lines(draw, item["text"], font, item["width"], item["max_lines"])
+            for line in lines:
+                _, line_height = _text_size(draw, line, font)
+                layout.append((line, font, item["fill"], line_height))
+                total_height += line_height
+
+        if layout:
+            total_height += gap * (len(layout) - 1)
+        best_layout = [(line, font, fill, line_height, gap) for line, font, fill, line_height in layout]
+        if total_height <= max_height:
+            return best_layout
+        scale -= 0.03
+
+    return best_layout
+
+
 def _draw_left_lines(draw, lines, x, y, font, fill, line_gap=8):
     for line in lines:
         _, height = _text_size(draw, line, font)
@@ -90,10 +136,11 @@ def _draw_left_lines(draw, lines, x, y, font, fill, line_gap=8):
     return y
 
 
-def _paste_logo(img: Image.Image, draw: ImageDraw.ImageDraw):
-    logo_max_w = _mm(16)
-    logo_max_h = _mm(16)
-    y = _mm(6)
+def _paste_logo_bottom_right(img: Image.Image, draw: ImageDraw.ImageDraw):
+    logo_max_w = _mm(8.8)
+    logo_max_h = _mm(10.8)
+    margin_right = _mm(3.1)
+    margin_bottom = _mm(2.8)
 
     if os.path.exists(LOGO_PRETA_PATH):
         source = Image.open(LOGO_PRETA_PATH).convert("RGBA")
@@ -103,51 +150,48 @@ def _paste_logo(img: Image.Image, draw: ImageDraw.ImageDraw):
             alpha = Image.eval(grayscale, lambda pixel: 0 if pixel > 245 else 255)
         logo = Image.merge("RGBA", (grayscale, grayscale, grayscale, alpha))
         logo.thumbnail((logo_max_w, logo_max_h), Image.LANCZOS)
-        x = (LABEL_WIDTH_PX - logo.width) // 2
+        x = LABEL_WIDTH_PX - margin_right - logo.width
+        y = LABEL_HEIGHT_PX - margin_bottom - logo.height
         img.paste(logo, (x, y), logo)
-        return y + logo.height
+        return
 
-    fallback_font = _font(_pt(14), bold=True)
+    fallback_font = _font(_pt(3.2), bold=True)
     text = "VILLA"
     width, height = _text_size(draw, text, fallback_font)
-    draw.text(((LABEL_WIDTH_PX - width) / 2, y), text, fill=(0, 0, 0, 255), font=fallback_font)
-    return y + height
+    x = LABEL_WIDTH_PX - margin_right - width
+    y = LABEL_HEIGHT_PX - margin_bottom - height
+    draw.text((x, y), text, fill=(0, 0, 0, 255), font=fallback_font)
 
 
-def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str) -> bytes:
-    """Gera uma etiqueta PNG 100 mm x 62 mm com fundo transparente."""
+def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str, estado: str = "") -> bytes:
+    """Gera uma etiqueta PNG 62 mm x 29 mm com fundo transparente."""
     img = Image.new("RGBA", (LABEL_WIDTH_PX, LABEL_HEIGHT_PX), color=(255, 255, 255, 0))
     draw = ImageDraw.Draw(img)
 
-    margin_x = _mm(9)
-    max_text_width = LABEL_WIDTH_PX - (margin_x * 2)
+    text_left = _mm(3.2)
+    text_right = _mm(3.2)
+    logo_reserved_width = _mm(8.8 + 3.1 + 1)
+    full_text_width = LABEL_WIDTH_PX - text_left - text_right
+    lower_text_width = LABEL_WIDTH_PX - text_left - logo_reserved_width
 
-    logo_bottom = _paste_logo(img, draw)
+    _paste_logo_bottom_right(img, draw)
 
+    del estado
     nome_text = (nome or "").strip()
     instituicao_text = (instituicao or "").strip()
     cidade_text = (cidade or "").strip()
+    pais_text = (pais or "").strip()
 
-    name_font = _fit_font(draw, nome_text, max_text_width, _pt(18), _pt(13), bold=False)
-    info_font = _font(_pt(12))
-    city_font = _font(_pt(12))
-
-    name_lines = _wrap_text(draw, nome_text, name_font, max_text_width, 2)
-    instituicao_lines = _wrap_text(draw, instituicao_text, info_font, max_text_width, 1)
-    cidade_lines = _wrap_text(draw, cidade_text, city_font, max_text_width, 1)
-
-    y = logo_bottom + _mm(4)
-    name_line_gap = max(0, _mm(7) - _text_size(draw, "Ag", name_font)[1])
-    info_line_gap = max(0, _mm(5) - _text_size(draw, "Ag", info_font)[1])
-    y = _draw_left_lines(draw, name_lines, margin_x, y, name_font, (0, 0, 0, 255), line_gap=name_line_gap)
-
-    if instituicao_lines:
-        y += _mm(4)
-        y = _draw_left_lines(draw, instituicao_lines, margin_x, y, info_font, (40, 40, 40, 255), line_gap=info_line_gap)
-
-    if cidade_lines:
-        y += _mm(5)
-        _draw_left_lines(draw, cidade_lines, margin_x, y, city_font, (65, 65, 65, 255), line_gap=info_line_gap)
+    items = [
+        {"text": nome_text, "pt": 10.8, "bold": True, "width": full_text_width, "max_lines": 2, "fill": (28, 28, 28, 255)},
+        {"text": instituicao_text, "pt": 10.0, "bold": False, "width": full_text_width, "max_lines": 2, "fill": (28, 28, 28, 255)},
+        {"text": cidade_text, "pt": 10.0, "bold": False, "width": lower_text_width, "max_lines": 1, "fill": (28, 28, 28, 255)},
+        {"text": pais_text, "pt": 10.0, "bold": False, "width": lower_text_width, "max_lines": 1, "fill": (28, 28, 28, 255)},
+    ]
+    y = _mm(3.4)
+    for text, font, fill, line_height, gap in _scaled_text_layout(draw, items, _mm(23)):
+        draw.text((text_left, y), text, fill=fill, font=font)
+        y += line_height + gap
 
     img_bytes = io.BytesIO()
     img.save(img_bytes, format="PNG", dpi=(LABEL_DPI, LABEL_DPI))
@@ -156,7 +200,7 @@ def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str) -> byt
 
 
 def gerar_credencial_pdf(credencial_png: bytes) -> bytes:
-    """Gera um PDF de pagina unica 100 mm x 62 mm com a etiqueta preenchendo a pagina."""
+    """Gera um PDF de pagina unica 62 mm x 29 mm com a etiqueta preenchendo a pagina."""
     page_width = LABEL_WIDTH_MM * mm
     page_height = LABEL_HEIGHT_MM * mm
     pdf_bytes = io.BytesIO()

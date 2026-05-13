@@ -2,6 +2,73 @@ import { useState, useEffect } from 'react';
 import { Printer, CheckCircle2, Clock, RefreshCw, Users, Search, Eye, BarChart3, Coffee, MapPin, Building2, Download, LogOut, RotateCcw, Lock, Upload, Pencil, Trash2, X } from 'lucide-react';
 
 const TOKEN_KEY = 'admin_access_token';
+const ESTADOS_BRASILEIROS = [
+  'Acre',
+  'Alagoas',
+  'Amapá',
+  'Amazonas',
+  'Bahia',
+  'Ceará',
+  'Distrito Federal',
+  'Espírito Santo',
+  'Goiás',
+  'Maranhão',
+  'Mato Grosso',
+  'Mato Grosso do Sul',
+  'Minas Gerais',
+  'Pará',
+  'Paraíba',
+  'Paraná',
+  'Pernambuco',
+  'Piauí',
+  'Rio de Janeiro',
+  'Rio Grande do Norte',
+  'Rio Grande do Sul',
+  'Rondônia',
+  'Roraima',
+  'Santa Catarina',
+  'São Paulo',
+  'Sergipe',
+  'Tocantins',
+];
+const ESTADOS_BRASILEIROS_POR_UF = {
+  AC: 'Acre',
+  AL: 'Alagoas',
+  AP: 'Amapá',
+  AM: 'Amazonas',
+  BA: 'Bahia',
+  CE: 'Ceará',
+  DF: 'Distrito Federal',
+  ES: 'Espírito Santo',
+  GO: 'Goiás',
+  MA: 'Maranhão',
+  MT: 'Mato Grosso',
+  MS: 'Mato Grosso do Sul',
+  MG: 'Minas Gerais',
+  PA: 'Pará',
+  PB: 'Paraíba',
+  PR: 'Paraná',
+  PE: 'Pernambuco',
+  PI: 'Piauí',
+  RJ: 'Rio de Janeiro',
+  RN: 'Rio Grande do Norte',
+  RS: 'Rio Grande do Sul',
+  RO: 'Rondônia',
+  RR: 'Roraima',
+  SC: 'Santa Catarina',
+  SP: 'São Paulo',
+  SE: 'Sergipe',
+  TO: 'Tocantins',
+};
+
+const isBrasil = (pais) => String(pais || '').trim().toLowerCase() === 'brasil';
+const normalizarEstadoBrasileiro = (estado) => {
+  const raw = String(estado || '').trim();
+  if (!raw) return '';
+  const porUf = ESTADOS_BRASILEIROS_POR_UF[raw.toUpperCase()];
+  if (porUf) return porUf;
+  return ESTADOS_BRASILEIROS.find(item => item.toLowerCase() === raw.toLowerCase()) || raw;
+};
 
 // Componente de barra horizontal simples para gráficos
 function HorizontalBar({ data, color = 'bg-secondary' }) {
@@ -224,7 +291,7 @@ export default function AdminPage() {
       cpf: cadastro.cpf || '',
       genero: cadastro.genero || '',
       cidade: cadastro.cidade || '',
-      estado: cadastro.estado || '',
+      estado: isBrasil(cadastro.pais) ? normalizarEstadoBrasileiro(cadastro.estado) : '',
       pais: cadastro.pais || '',
       toma_cafe_especial: cadastro.toma_cafe_especial || '',
       quantas_xicaras: cadastro.quantas_xicaras || '',
@@ -234,16 +301,26 @@ export default function AdminPage() {
   const saveCadastro = async (e) => {
     e.preventDefault();
     if (!editModal) return;
-    const requiredFields = ['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'estado', 'pais', 'toma_cafe_especial'];
+    const requiredFields = ['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'pais', 'toma_cafe_especial'];
     const missingField = requiredFields.find(field => !String(editModal[field] || '').trim());
     if (missingField) {
       setEditError('Preencha todos os campos obrigatorios antes de salvar.');
+      return;
+    }
+    const estadoNormalizado = normalizarEstadoBrasileiro(editModal.estado);
+    if (isBrasil(editModal.pais) && !ESTADOS_BRASILEIROS.includes(estadoNormalizado)) {
+      setEditError('Selecione um estado brasileiro válido antes de salvar.');
       return;
     }
     setEditLoading(true);
     setEditError('');
     try {
       const { id, ...payload } = editModal;
+      if (!isBrasil(payload.pais)) {
+        payload.estado = '';
+      } else {
+        payload.estado = estadoNormalizado;
+      }
       const response = await authFetch(`/api/admin/cadastro/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -305,7 +382,7 @@ export default function AdminPage() {
   const imprimirCredencial = async (id) => {
     try {
       const url = await abrirCredencial(id);
-      const printWindow = window.open('', '_blank', 'width=700,height=500');
+      const printWindow = window.open('', '_blank', 'width=520,height=320');
       if (!printWindow) {
         alert('O navegador bloqueou a janela de impressão. Permita pop-ups para este site e tente novamente.');
         setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -319,14 +396,14 @@ export default function AdminPage() {
             <title></title>
             <style>
               @page {
-                size: 100mm 62mm;
+                size: 62mm 29mm;
                 margin: 0;
               }
 
               html,
               body {
-                width: 100mm;
-                height: 62mm;
+                width: 62mm;
+                height: 29mm;
                 margin: 0;
                 padding: 0;
                 overflow: hidden;
@@ -334,8 +411,8 @@ export default function AdminPage() {
               }
 
               img {
-                width: 100mm;
-                height: 62mm;
+                width: 62mm;
+                height: 29mm;
                 display: block;
                 margin: 0;
                 padding: 0;
@@ -345,16 +422,16 @@ export default function AdminPage() {
               @media print {
                 html,
                 body {
-                  width: 100mm;
-                  height: 62mm;
+                  width: 62mm;
+                  height: 29mm;
                   margin: 0;
                   padding: 0;
                   overflow: hidden;
                 }
 
                 img {
-                  width: 100mm;
-                  height: 62mm;
+                  width: 62mm;
+                  height: 29mm;
                 }
               }
             </style>
@@ -770,7 +847,7 @@ export default function AdminPage() {
       {/* Modal Importacao CSV */}
       {importModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-6" onClick={closeImportModal}>
-          <div className="bg-white rounded-2xl p-6 max-w-6xl w-full max-h-[90vh] overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl p-6 max-w-7xl w-full max-h-[92vh] overflow-hidden shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <div>
                 <h3 className="text-lg font-bold text-gray-900">Importar CSV</h3>
@@ -779,8 +856,8 @@ export default function AdminPage() {
               <button onClick={closeImportModal} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 hover:text-gray-600"><X className="w-5 h-5" /></button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 max-h-[72vh] overflow-hidden">
-              <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-6 flex-1 min-h-0 overflow-hidden">
+              <div className="space-y-4 min-h-0 overflow-y-auto pr-1">
                 <div className="border border-dashed border-gray-300 rounded-2xl p-5 bg-gray-50">
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Arquivo CSV</label>
                   <input type="file" accept=".csv,text/csv" onChange={e => { setCsvFile(e.target.files?.[0] || null); setCsvPreview(null); setImportResult(null); setSelectedRows([]); }}
@@ -830,12 +907,12 @@ export default function AdminPage() {
                 )}
               </div>
 
-              <div className="overflow-auto border border-gray-200 rounded-2xl">
+              <div className="min-h-[320px] overflow-auto border border-gray-200 rounded-2xl">
                 {!csvPreview ? (
                   <div className="h-full min-h-[320px] flex items-center justify-center text-gray-400 text-sm">A prévia aparecerá aqui após a validação.</div>
                 ) : (
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 sticky top-0">
+                  <table className="min-w-[1100px] w-full text-sm">
+                    <thead className="bg-gray-50 sticky top-0 z-10">
                       <tr>
                         <th className="px-4 py-3 text-left">Sel.</th>
                         <th className="px-4 py-3 text-left">Linha</th>
@@ -851,7 +928,7 @@ export default function AdminPage() {
                       {csvPreview.rows.map(row => {
                         const selectable = row.status === 'valid';
                         return (
-                          <tr key={row.row_number} className="hover:bg-gray-50">
+                          <tr key={row.row_number} className={`hover:bg-gray-50 ${row.status === 'error' ? 'bg-red-50/40' : row.status !== 'valid' ? 'bg-amber-50/40' : ''}`}>
                             <td className="px-4 py-3">
                               <input type="checkbox" disabled={!selectable} checked={selectedRows.includes(row.row_number)}
                                 onChange={() => toggleImportRow(row.row_number)} className="w-4 h-4 accent-secondary disabled:opacity-40" />
@@ -862,7 +939,22 @@ export default function AdminPage() {
                             <td className="px-4 py-3 text-gray-600">{row.email || '-'}</td>
                             <td className="px-4 py-3 text-gray-600">{row.cidade || '-'}, {row.pais || '-'}</td>
                             <td className="px-4 py-3"><span className={`px-2 py-1 rounded-full text-xs font-semibold ${importStatusClass(row.status)}`}>{importStatusLabel(row.status)}</span></td>
-                            <td className="px-4 py-3 text-xs text-gray-600">{[...(row.errors || []), ...(row.warnings || [])].join(' ') || '-'}</td>
+                            <td className="px-4 py-3 text-xs text-gray-600 min-w-[260px]">
+                              {[...(row.errors || []), ...(row.warnings || [])].length > 0 ? (
+                                <div className="space-y-1.5">
+                                  {(row.errors || []).map((error, index) => (
+                                    <div key={`error-${index}`} className="rounded-lg bg-red-100 px-2 py-1 font-medium text-red-700">
+                                      {error}
+                                    </div>
+                                  ))}
+                                  {(row.warnings || []).map((warning, index) => (
+                                    <div key={`warning-${index}`} className="rounded-lg bg-amber-100 px-2 py-1 font-medium text-amber-800">
+                                      {warning}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : '-'}
+                            </td>
                           </tr>
                         );
                       })}
@@ -901,10 +993,40 @@ export default function AdminPage() {
                 ['quantas_xicaras', 'Quantas xícaras?'],
               ].map(([field, label]) => (
                 <div key={field}>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">{label}{['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'estado', 'pais', 'toma_cafe_especial'].includes(field) ? ' *' : ''}</label>
-                  <input value={editModal[field]} onChange={e => setEditModal(prev => ({ ...prev, [field]: e.target.value }))}
-                    required={['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'estado', 'pais', 'toma_cafe_especial'].includes(field)}
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary" />
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    {label}{['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'pais', 'toma_cafe_especial'].includes(field) || (field === 'estado' && isBrasil(editModal.pais)) ? ' *' : ''}
+                  </label>
+                  {field === 'estado' && isBrasil(editModal.pais) ? (
+                    <select
+                      value={editModal.estado}
+                      onChange={e => setEditModal(prev => ({ ...prev, estado: e.target.value }))}
+                      required
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary"
+                    >
+                      <option value="">Selecione</option>
+                      {ESTADOS_BRASILEIROS.map(estado => (
+                        <option key={estado} value={estado}>{estado}</option>
+                      ))}
+                    </select>
+                  ) : field === 'estado' ? (
+                    <input
+                      value=""
+                      disabled
+                      placeholder="Não obrigatório para exterior"
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-400"
+                    />
+                  ) : (
+                    <input
+                      value={editModal[field]}
+                      onChange={e => setEditModal(prev => ({
+                        ...prev,
+                        [field]: e.target.value,
+                        ...(field === 'pais' && !isBrasil(e.target.value) ? { estado: '' } : {}),
+                      }))}
+                      required={['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'pais', 'toma_cafe_especial'].includes(field)}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary"
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -929,9 +1051,9 @@ export default function AdminPage() {
               <h3 className="text-lg font-bold text-gray-900">Etiqueta — {credencialModal.nome}</h3>
               <button onClick={fecharCredencialModal} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
             </div>
-            <img src={credencialModal.url} alt="Etiqueta" className="w-full max-w-[100mm] mx-auto rounded-xl border border-gray-200 bg-white" />
+            <img src={credencialModal.url} alt="Etiqueta" className="w-full max-w-[62mm] mx-auto rounded-xl border border-gray-200 bg-white" />
             <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
-              Para impressão direta, use escala 100%, sem ajustar à página. Se o Chrome não reconhecer o tamanho 100 mm × 62 mm, baixe o PDF da etiqueta e imprima em tamanho real.
+              Para impressão direta, use escala 100%, sem ajustar à página. Se o Chrome não reconhecer o tamanho 62 mm × 29 mm, baixe o PDF da etiqueta e imprima em tamanho real.
             </p>
             <div className="flex justify-end gap-3 mt-4">
               <button onClick={fecharCredencialModal} className="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold hover:bg-gray-200 transition-all">Fechar</button>
