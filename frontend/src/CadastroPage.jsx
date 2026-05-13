@@ -10,6 +10,7 @@ export default function CadastroPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const heroRef = useRef(null);
 
   useEffect(() => {
@@ -34,29 +35,53 @@ export default function CadastroPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
+    const requiredFields = [
+      ['nome', 'nome completo'],
+      ['instituicao', 'instituicao ou empresa'],
+      ['email', 'e-mail'],
+      ['cpf', 'CPF'],
+      ['genero', 'genero'],
+      ['cidade', 'cidade'],
+      ['estado', 'estado'],
+      ['pais', 'pais'],
+      ['toma_cafe_especial', 'resposta sobre cafe especial'],
+    ];
+    const missingField = requiredFields.find(([field]) => !String(formData[field] || '').trim());
+    if (missingField) {
+      setSubmitError(`Informe ${missingField[1]} para continuar.`);
+      return;
+    }
     if (!formData.lgpd) {
-      alert('Você precisa aceitar os termos da LGPD para prosseguir.');
+      setSubmitError('Você precisa autorizar o uso dos dados para continuar.');
       return;
     }
     setIsSubmitting(true);
     try {
       const response = await fetch('/api/cadastro', {
         method: 'POST',
-        body: JSON.stringify({
-          ...formData,
-          quantas_xicaras: formData.toma_cafe_especial === 'Sim' ? formData.quantas_xicaras : ''
-        }),
+        body: JSON.stringify(formData),
         headers: { 'Content-Type': 'application/json' }
       });
       if (response.ok) {
         setSubmitSuccess(true);
       } else {
-        const err = await response.json();
-        alert(err.detail || 'Erro ao enviar cadastro.');
+        const err = await response.json().catch(() => ({}));
+        const detail = err.detail;
+        if (response.status === 409) {
+          setSubmitError('Este e-mail já está cadastrado.');
+        } else if (response.status === 400 && typeof detail === 'string' && detail.toLowerCase().includes('autorizar')) {
+          setSubmitError('Você precisa autorizar o uso dos dados para continuar.');
+        } else if (response.status === 422) {
+          const invalidEmail = Array.isArray(detail) && detail.some(item => item.loc?.includes('email'));
+          setSubmitError(invalidEmail ? 'Informe um e-mail válido.' : 'Verifique os campos obrigatórios e tente novamente.');
+        } else {
+          setSubmitError('Não foi possível concluir o cadastro agora. Tente novamente em instantes.');
+        }
       }
     } catch (error) {
       console.error('Erro:', error);
-      alert('Erro de conexão com o servidor.');
+      setSubmitError('Nao foi possivel concluir o cadastro agora. Tente novamente em instantes.');
     } finally {
       setIsSubmitting(false);
     }
@@ -115,8 +140,8 @@ export default function CadastroPage() {
               <input type="text" name="nome" value={formData.nome} onChange={handleChange} required className={inputClasses} placeholder="Seu nome completo" />
             </div>
             <div>
-              <label className={labelClasses}>Instituição ou Empresa</label>
-              <input type="text" name="instituicao" value={formData.instituicao} onChange={handleChange} className={inputClasses} placeholder="Onde você trabalha ou estuda" />
+              <label className={labelClasses}>Instituição ou Empresa *</label>
+              <input type="text" name="instituicao" value={formData.instituicao} onChange={handleChange} required className={inputClasses} placeholder="Onde você trabalha ou estuda" />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
@@ -124,13 +149,13 @@ export default function CadastroPage() {
                 <input type="email" name="email" value={formData.email} onChange={handleChange} required className={inputClasses} placeholder="seu@email.com" />
               </div>
               <div>
-                <label className={labelClasses}>CPF</label>
-                <input type="text" name="cpf" value={formData.cpf} onChange={handleChange} className={inputClasses} placeholder="000.000.000-00" />
+                <label className={labelClasses}>CPF *</label>
+                <input type="text" name="cpf" value={formData.cpf} onChange={handleChange} required className={inputClasses} placeholder="000.000.000-00" />
               </div>
             </div>
             <div>
-              <label className={labelClasses}>Gênero</label>
-              <select name="genero" value={formData.genero} onChange={handleChange} className={inputClasses}>
+              <label className={labelClasses}>Gênero *</label>
+              <select name="genero" value={formData.genero} onChange={handleChange} required className={inputClasses}>
                 <option value="">Selecione</option>
                 <option value="Masculino">Masculino</option>
                 <option value="Feminino">Feminino</option>
@@ -144,8 +169,8 @@ export default function CadastroPage() {
                 <input type="text" name="cidade" value={formData.cidade} onChange={handleChange} required className={inputClasses} placeholder="Sua cidade" />
               </div>
               <div>
-                <label className={labelClasses}>Estado</label>
-                <input type="text" name="estado" value={formData.estado} onChange={handleChange} className={inputClasses} placeholder="UF" />
+                <label className={labelClasses}>Estado *</label>
+                <input type="text" name="estado" value={formData.estado} onChange={handleChange} required className={inputClasses} placeholder="UF" />
               </div>
               <div>
                 <label className={labelClasses}>País *</label>
@@ -154,8 +179,8 @@ export default function CadastroPage() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className={labelClasses}>Toma café especial?</label>
-                <select name="toma_cafe_especial" value={formData.toma_cafe_especial} onChange={handleChange} className={inputClasses}>
+                <label className={labelClasses}>Toma café especial? *</label>
+                <select name="toma_cafe_especial" value={formData.toma_cafe_especial} onChange={handleChange} required className={inputClasses}>
                   <option value="Não">Não</option>
                   <option value="Sim">Sim</option>
                 </select>
@@ -172,16 +197,22 @@ export default function CadastroPage() {
             <div className="pt-2">
               <label className="flex items-start gap-4 cursor-pointer group" id="lgpd-consent">
                 <div className="mt-1 flex-shrink-0">
-                  <input type="checkbox" name="lgpd" checked={formData.lgpd} onChange={handleChange}
+                  <input type="checkbox" name="lgpd" checked={formData.lgpd} onChange={handleChange} required
                     className="w-5 h-5 accent-secondary rounded border-primary/30" />
                 </div>
                 <span className="text-sm text-contrast/70 leading-relaxed group-hover:text-contrast transition-colors">
-                  Autorizo o uso dos meus dados para fins de cadastro, organização e comunicação sobre o Vila Café Internacional 2026. Estou ciente de que meus dados estão protegidos conforme a <strong>Lei Geral de Proteção de Dados (LGPD)</strong>.
+                  <strong>Aceite LGPD *</strong> — Autorizo o uso dos meus dados para fins de cadastro, organização e comunicação sobre o Vila Café Internacional 2026. Estou ciente de que meus dados estão protegidos conforme a <strong>Lei Geral de Proteção de Dados (LGPD)</strong>.
                 </span>
               </label>
             </div>
 
-            <button type="submit" disabled={isSubmitting || !formData.lgpd} 
+            {submitError && (
+              <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+                {submitError}
+              </div>
+            )}
+
+            <button type="submit" disabled={isSubmitting}
               className="w-full py-5 rounded-2xl bg-secondary text-white text-lg font-sans font-semibold tracking-wide hover:bg-secondary/90 active:scale-[0.98] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl flex items-center justify-center gap-3">
               <span>{isSubmitting ? 'Enviando...' : 'Confirmar Cadastro'}</span>
               {!isSubmitting && <ChevronRight className="w-5 h-5" />}
