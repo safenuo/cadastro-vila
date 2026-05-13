@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Printer, CheckCircle2, Clock, RefreshCw, Users, Search, Eye, BarChart3, Coffee, MapPin, Building2, Download, LogOut, RotateCcw, Lock, Upload, Pencil, Trash2, X } from 'lucide-react';
+import CountryCombobox from './components/CountryCombobox';
+import { isValidCountry } from './constants/countries';
 
 const TOKEN_KEY = 'admin_access_token';
 const ESTADOS_BRASILEIROS = [
@@ -287,6 +289,7 @@ export default function AdminPage() {
       id: cadastro.id,
       nome: cadastro.nome || '',
       instituicao: cadastro.instituicao || '',
+      sigla: cadastro.sigla || '',
       email: cadastro.email || '',
       cpf: cadastro.cpf || '',
       genero: cadastro.genero || '',
@@ -301,10 +304,14 @@ export default function AdminPage() {
   const saveCadastro = async (e) => {
     e.preventDefault();
     if (!editModal) return;
-    const requiredFields = ['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'pais', 'toma_cafe_especial'];
+    const requiredFields = ['nome', 'instituicao', 'email', 'genero', 'cidade', 'pais', 'toma_cafe_especial'];
     const missingField = requiredFields.find(field => !String(editModal[field] || '').trim());
     if (missingField) {
       setEditError('Preencha todos os campos obrigatorios antes de salvar.');
+      return;
+    }
+    if (!isValidCountry(editModal.pais)) {
+      setEditError('Selecione um país válido da lista.');
       return;
     }
     const estadoNormalizado = normalizarEstadoBrasileiro(editModal.estado);
@@ -496,13 +503,14 @@ export default function AdminPage() {
   const exportarCSV = () => {
     if (!cadastros.length) return;
     const headers = ['ID','Nome','Instituição','E-mail','CPF','Gênero','Cidade','Estado','País','Café Especial','Xícaras','Impressa','Data'];
+    const csvCell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = cadastros.map(c => [
       c.id, c.nome, c.instituicao, c.email, c.cpf, c.genero,
       c.cidade, c.estado, c.pais, c.toma_cafe_especial,
       c.quantas_xicaras, c.credencial_impressa ? 'Sim' : 'Não',
       new Date(c.criado_em).toLocaleDateString('pt-BR')
     ]);
-    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -779,7 +787,7 @@ export default function AdminPage() {
             {/* Tabela */}
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <table className="w-full min-w-[1180px]">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-200">
                       <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Participante</th>
@@ -787,7 +795,8 @@ export default function AdminPage() {
                       <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Local</th>
                       <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Data</th>
                       <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Ações</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Etiqueta</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Cadastro</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -811,30 +820,37 @@ export default function AdminPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-4">
-                          <div className="flex items-center justify-center gap-2">
-                            <button onClick={() => visualizarCredencial(c)} title="Visualizar"
-                              className="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-all"><Eye className="w-4 h-4" /></button>
-                            <button onClick={() => openEditModal(c)} title="Editar"
-                              className="p-2 rounded-xl bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all"><Pencil className="w-4 h-4" /></button>
+                        <td className="px-6 py-4 min-w-[260px]">
+                          <span className="block mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Impressão</span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button onClick={() => visualizarCredencial(c)} title="Visualizar etiqueta"
+                              className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100 transition-all"><Eye className="w-4 h-4" /> Ver</button>
                             <button onClick={() => imprimirCredencial(c.id)} title="Imprimir etiqueta"
-                              className="p-2 rounded-xl bg-secondary/10 text-secondary hover:bg-secondary/20 transition-all"><Printer className="w-4 h-4" /></button>
-                            {!c.credencial_impressa && (
-                              <button onClick={() => marcarImpressa(c.id)} title="Marcar Impressa"
-                                className="p-2 rounded-xl bg-green-50 text-green-600 hover:bg-green-100 transition-all"><CheckCircle2 className="w-4 h-4" /></button>
+                              className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-orange-50 text-orange-700 text-xs font-bold hover:bg-orange-100 transition-all"><Printer className="w-4 h-4" /> Imprimir</button>
+                            <button onClick={() => baixarPdfCredencial(c)} title="Baixar etiqueta em PDF"
+                              className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100 transition-all"><Download className="w-4 h-4" /> PDF</button>
+                            {!c.credencial_impressa ? (
+                              <button onClick={() => marcarImpressa(c.id)} title="Marcar etiqueta como impressa"
+                                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-green-50 text-green-700 text-xs font-bold hover:bg-green-100 transition-all"><CheckCircle2 className="w-4 h-4" /> Impresso</button>
+                            ) : (
+                              <button onClick={() => desmarcarImpressa(c.id)} title="Voltar etiqueta para pendente"
+                                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-amber-50 text-amber-700 text-xs font-bold hover:bg-amber-100 transition-all"><RotateCcw className="w-4 h-4" /> Pendente</button>
                             )}
-                            {c.credencial_impressa && (
-                              <button onClick={() => desmarcarImpressa(c.id)} title="Voltar para pendente"
-                                className="p-2 rounded-xl bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all"><RotateCcw className="w-4 h-4" /></button>
-                            )}
-                            <button onClick={() => excluirCadastro(c)} title="Excluir"
-                              className="p-2 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 transition-all"><Trash2 className="w-4 h-4" /></button>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 min-w-[170px]">
+                          <span className="block mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Dados</span>
+                          <div className="flex flex-col items-start gap-2">
+                            <button onClick={() => openEditModal(c)} title="Ver todos os dados e editar cadastro"
+                              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-violet-50 text-violet-700 text-xs font-bold hover:bg-violet-100 transition-all"><Pencil className="w-4 h-4" /> Ver / Editar</button>
+                            <button onClick={() => excluirCadastro(c)} title="Excluir cadastro"
+                              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-red-50 text-red-700 text-xs font-bold hover:bg-red-100 transition-all"><Trash2 className="w-4 h-4" /> Excluir</button>
                           </div>
                         </td>
                       </tr>
                     ))}
                     {cadastrosFiltrados.length === 0 && (
-                      <tr><td colSpan={6} className="px-6 py-16 text-center text-gray-400">{loading ? 'Carregando...' : 'Nenhum cadastro encontrado.'}</td></tr>
+                      <tr><td colSpan={7} className="px-6 py-16 text-center text-gray-400">{loading ? 'Carregando...' : 'Nenhum cadastro encontrado.'}</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -918,6 +934,7 @@ export default function AdminPage() {
                         <th className="px-4 py-3 text-left">Linha</th>
                         <th className="px-4 py-3 text-left">Nome</th>
                         <th className="px-4 py-3 text-left">Instituição</th>
+                        <th className="px-4 py-3 text-left">Sigla</th>
                         <th className="px-4 py-3 text-left">E-mail</th>
                         <th className="px-4 py-3 text-left">Local</th>
                         <th className="px-4 py-3 text-left">Status</th>
@@ -936,6 +953,7 @@ export default function AdminPage() {
                             <td className="px-4 py-3 text-gray-500">{row.row_number}</td>
                             <td className="px-4 py-3 font-semibold text-gray-900">{row.nome || '-'}</td>
                             <td className="px-4 py-3 text-gray-600">{row.instituicao || '-'}</td>
+                            <td className="px-4 py-3 text-gray-600">{row.sigla || '-'}</td>
                             <td className="px-4 py-3 text-gray-600">{row.email || '-'}</td>
                             <td className="px-4 py-3 text-gray-600">{row.cidade || '-'}, {row.pais || '-'}</td>
                             <td className="px-4 py-3"><span className={`px-2 py-1 rounded-full text-xs font-semibold ${importStatusClass(row.status)}`}>{importStatusLabel(row.status)}</span></td>
@@ -983,6 +1001,7 @@ export default function AdminPage() {
               {[
                 ['nome', 'Nome'],
                 ['instituicao', 'Instituição'],
+                ['sigla', 'Sigla'],
                 ['email', 'E-mail'],
                 ['cpf', 'CPF'],
                 ['genero', 'Gênero'],
@@ -994,7 +1013,7 @@ export default function AdminPage() {
               ].map(([field, label]) => (
                 <div key={field}>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    {label}{['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'pais', 'toma_cafe_especial'].includes(field) || (field === 'estado' && isBrasil(editModal.pais)) ? ' *' : ''}
+                    {label}{['nome', 'instituicao', 'email', 'genero', 'cidade', 'pais', 'toma_cafe_especial'].includes(field) || (field === 'estado' && isBrasil(editModal.pais)) ? ' *' : ''}
                   </label>
                   {field === 'estado' && isBrasil(editModal.pais) ? (
                     <select
@@ -1015,6 +1034,18 @@ export default function AdminPage() {
                       placeholder="Não obrigatório para exterior"
                       className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-400"
                     />
+                  ) : field === 'pais' ? (
+                    <CountryCombobox
+                      value={editModal.pais}
+                      onChange={pais => setEditModal(prev => ({
+                        ...prev,
+                        pais,
+                        ...(!isBrasil(pais) ? { estado: '' } : {}),
+                      }))}
+                      language="pt"
+                      placeholder="Digite para buscar"
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary"
+                    />
                   ) : (
                     <input
                       value={editModal[field]}
@@ -1023,7 +1054,7 @@ export default function AdminPage() {
                         [field]: e.target.value,
                         ...(field === 'pais' && !isBrasil(e.target.value) ? { estado: '' } : {}),
                       }))}
-                      required={['nome', 'instituicao', 'email', 'cpf', 'genero', 'cidade', 'pais', 'toma_cafe_especial'].includes(field)}
+                      required={['nome', 'instituicao', 'email', 'genero', 'cidade', 'pais', 'toma_cafe_especial'].includes(field)}
                       className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary"
                     />
                   )}

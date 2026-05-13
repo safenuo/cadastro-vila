@@ -28,8 +28,11 @@ def _pt(value: float) -> int:
 
 
 def _font(size: int, bold: bool = False):
-    candidates = ["arialbd.ttf", "Arial Bold.ttf"] if bold else ["arial.ttf", "Arial.ttf"]
-    candidates += ["DejaVuSans-Bold.ttf"] if bold else ["DejaVuSans.ttf"]
+    candidates = (
+        ["arialbd.ttf", "Arial Bold.ttf", "LiberationSans-Bold.ttf", "DejaVuSans-Bold.ttf"]
+        if bold
+        else ["arial.ttf", "Arial.ttf", "LiberationSans-Regular.ttf", "LiberationSans.ttf", "DejaVuSans.ttf"]
+    )
     for candidate in candidates:
         try:
             return ImageFont.truetype(candidate, size)
@@ -43,46 +46,16 @@ def _text_size(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont):
     return bbox[2] - bbox[0], bbox[3] - bbox[1]
 
 
-def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int, max_lines: int):
-    words = (text or "").strip().split()
-    if not words:
-        return []
-
-    lines = []
-    current = ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if _text_size(draw, candidate, font)[0] <= max_width:
-            current = candidate
-            continue
-
-        if current:
-            lines.append(current)
-        current = word
-        if len(lines) == max_lines:
-            break
-
-    if current and len(lines) < max_lines:
-        lines.append(current)
-
-    if len(lines) == max_lines and len(" ".join(lines).split()) < len(words):
-        last = lines[-1]
-        while last and _text_size(draw, f"{last}...", font)[0] > max_width:
-            last = last[:-1].rstrip()
-        lines[-1] = f"{last}..." if last else "..."
-
-    return lines
-
-
-def _fit_font(draw: ImageDraw.ImageDraw, text: str, max_width: int, start_size: int, min_size: int, bold: bool = False):
-    for size in range(start_size, min_size - 1, -2):
-        font = _font(size, bold=bold)
-        if _text_size(draw, text, font)[0] <= max_width:
+def _fit_font(draw: ImageDraw.ImageDraw, text: str, max_width: int, max_pt: int, min_pt: int, bold: bool = False):
+    clean_text = " ".join((text or "").strip().split())
+    for pt_size in range(max_pt, min_pt - 1, -1):
+        font = _font(_pt(pt_size), bold=bold)
+        if _text_size(draw, clean_text, font)[0] <= max_width:
             return font
-    return _font(min_size, bold=bold)
+    return _font(_pt(min_pt), bold=bold)
 
 
-def _ellipsize_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> str:
+def _truncate_to_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> str:
     clean_text = " ".join((text or "").strip().split())
     if not clean_text or _text_size(draw, clean_text, font)[0] <= max_width:
         return clean_text
@@ -93,47 +66,33 @@ def _ellipsize_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageF
     return f"{clean_text}{ellipsis}" if clean_text else ellipsis
 
 
-def _fit_line(draw: ImageDraw.ImageDraw, text: str, max_width: int, start_pt: float, min_pt: float, bold: bool = False):
-    font = _fit_font(draw, text, max_width, _pt(start_pt), _pt(min_pt), bold=bold)
-    return _ellipsize_text(draw, text, font, max_width), font
+def _fit_text_line(draw: ImageDraw.ImageDraw, text: str, max_width: int, max_pt: int, min_pt: int, bold: bool = False):
+    font = _fit_font(draw, text, max_width, max_pt, min_pt, bold=bold)
+    return _truncate_to_width(draw, text, font, max_width), font
 
 
-def _wrap_and_fit_lines(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int, max_lines: int):
-    return [_ellipsize_text(draw, line, font, max_width) for line in _wrap_text(draw, text, font, max_width, max_lines)]
+def _first_last_name(text: str) -> str:
+    parts = " ".join((text or "").strip().split()).split()
+    if len(parts) <= 2:
+        return " ".join(parts)
+    return f"{parts[0]} {parts[-1]}"
 
 
-def _scaled_text_layout(draw: ImageDraw.ImageDraw, items, max_height: int):
-    scale = 1.0
-    best_layout = []
-    while scale >= 0.58:
-        gap = max(_mm(0.55), round(_mm(1.05) * scale))
-        layout = []
-        total_height = 0
+def _fit_name_line(draw: ImageDraw.ImageDraw, text: str, max_width: int):
+    full_name = " ".join((text or "").strip().split())
+    full_font = _fit_font(draw, full_name, max_width, 16, 12, bold=True)
+    if _text_size(draw, full_name, full_font)[0] <= max_width:
+        return full_name, full_font
 
-        for item in items:
-            font = _font(_pt(item["pt"] * scale), bold=item["bold"])
-            lines = _wrap_and_fit_lines(draw, item["text"], font, item["width"], item["max_lines"])
-            for line in lines:
-                _, line_height = _text_size(draw, line, font)
-                layout.append((line, font, item["fill"], line_height))
-                total_height += line_height
-
-        if layout:
-            total_height += gap * (len(layout) - 1)
-        best_layout = [(line, font, fill, line_height, gap) for line, font, fill, line_height in layout]
-        if total_height <= max_height:
-            return best_layout
-        scale -= 0.03
-
-    return best_layout
+    short_name = _first_last_name(full_name)
+    short_font = _fit_font(draw, short_name, max_width, 16, 12, bold=True)
+    return _truncate_to_width(draw, short_name, short_font, max_width), short_font
 
 
-def _draw_left_lines(draw, lines, x, y, font, fill, line_gap=8):
-    for line in lines:
-        _, height = _text_size(draw, line, font)
-        draw.text((x, y), line, fill=fill, font=font)
-        y += height + line_gap
-    return y
+def _draw_text_line(draw: ImageDraw.ImageDraw, text: str, x: int, y: int, max_width: int, max_pt: int, min_pt: int, fill, bold: bool = False):
+    fitted_text, font = _fit_text_line(draw, text, max_width, max_pt, min_pt, bold=bold)
+    if fitted_text:
+        draw.text((x, y), fitted_text, fill=fill, font=font)
 
 
 def _paste_logo_bottom_right(img: Image.Image, draw: ImageDraw.ImageDraw):
@@ -163,7 +122,7 @@ def _paste_logo_bottom_right(img: Image.Image, draw: ImageDraw.ImageDraw):
     draw.text((x, y), text, fill=(0, 0, 0, 255), font=fallback_font)
 
 
-def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str, estado: str = "") -> bytes:
+def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str, estado: str = "", sigla: str = "") -> bytes:
     """Gera uma etiqueta PNG 62 mm x 29 mm com fundo transparente."""
     img = Image.new("RGBA", (LABEL_WIDTH_PX, LABEL_HEIGHT_PX), color=(255, 255, 255, 0))
     draw = ImageDraw.Draw(img)
@@ -178,20 +137,18 @@ def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str, estado
 
     del estado
     nome_text = (nome or "").strip()
-    instituicao_text = (instituicao or "").strip()
+    sigla_text = (sigla or "").strip()
+    instituicao_text = sigla_text.upper() if sigla_text else (instituicao or "").strip()
     cidade_text = (cidade or "").strip()
     pais_text = (pais or "").strip()
 
-    items = [
-        {"text": nome_text, "pt": 10.8, "bold": True, "width": full_text_width, "max_lines": 2, "fill": (28, 28, 28, 255)},
-        {"text": instituicao_text, "pt": 10.0, "bold": False, "width": full_text_width, "max_lines": 2, "fill": (28, 28, 28, 255)},
-        {"text": cidade_text, "pt": 10.0, "bold": False, "width": lower_text_width, "max_lines": 1, "fill": (28, 28, 28, 255)},
-        {"text": pais_text, "pt": 10.0, "bold": False, "width": lower_text_width, "max_lines": 1, "fill": (28, 28, 28, 255)},
-    ]
-    y = _mm(3.4)
-    for text, font, fill, line_height, gap in _scaled_text_layout(draw, items, _mm(23)):
-        draw.text((text_left, y), text, fill=fill, font=font)
-        y += line_height + gap
+    text_fill = (28, 28, 28, 255)
+    fitted_name, name_font = _fit_name_line(draw, nome_text, full_text_width)
+    if fitted_name:
+        draw.text((text_left, _mm(3.5)), fitted_name, fill=text_fill, font=name_font)
+    _draw_text_line(draw, instituicao_text, text_left, _mm(10.0), full_text_width, 12, 10, text_fill)
+    _draw_text_line(draw, cidade_text, text_left, _mm(15.8), lower_text_width, 12, 10, text_fill)
+    _draw_text_line(draw, pais_text, text_left, _mm(21.4), lower_text_width, 12, 10, text_fill)
 
     img_bytes = io.BytesIO()
     img.save(img_bytes, format="PNG", dpi=(LABEL_DPI, LABEL_DPI))

@@ -92,6 +92,35 @@ def test_edit_cadastro_rejects_blank_required_field(client, auth_headers, create
     assert response.status_code == 400
 
 
+def test_edit_cadastro_allows_blank_cpf(client, auth_headers, created_cadastro):
+    response = client.patch(
+        f"/api/admin/cadastro/{created_cadastro['id']}",
+        headers=auth_headers,
+        json={"cpf": ""},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["cpf"] == ""
+
+
+def test_edit_cadastro_allows_update_and_clear_sigla(client, auth_headers, created_cadastro):
+    update_response = client.patch(
+        f"/api/admin/cadastro/{created_cadastro['id']}",
+        headers=auth_headers,
+        json={"sigla": " USP "},
+    )
+    clear_response = client.patch(
+        f"/api/admin/cadastro/{created_cadastro['id']}",
+        headers=auth_headers,
+        json={"sigla": ""},
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.json()["sigla"] == "USP"
+    assert clear_response.status_code == 200
+    assert clear_response.json()["sigla"] == ""
+
+
 def test_edit_cadastro_rejects_brasil_with_invalid_estado(client, auth_headers, created_cadastro):
     response = client.patch(
         f"/api/admin/cadastro/{created_cadastro['id']}",
@@ -100,6 +129,17 @@ def test_edit_cadastro_rejects_brasil_with_invalid_estado(client, auth_headers, 
     )
 
     assert response.status_code == 400
+
+
+def test_edit_cadastro_rejects_unknown_country(client, auth_headers, created_cadastro):
+    response = client.patch(
+        f"/api/admin/cadastro/{created_cadastro['id']}",
+        headers=auth_headers,
+        json={"pais": "Brazilll"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Selecione um país válido."
 
 
 def test_edit_cadastro_allows_foreign_country_without_estado(client, auth_headers, created_cadastro):

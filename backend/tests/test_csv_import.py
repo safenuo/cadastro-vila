@@ -73,6 +73,7 @@ def test_csv_confirm_imports_selected_valid_rows_and_generates_credentials(clien
 
     cadastros = client.get("/api/admin/cadastros", headers=auth_headers).json()
     assert cadastros[0]["email"] == "maria@example.com"
+    assert cadastros[0]["cpf"] == "111"
     assert cadastros[0]["estado"] == "Minas Gerais"
 
     credential = client.get(f"/api/admin/credencial/{cadastros[0]['id']}", headers=auth_headers)
@@ -144,6 +145,71 @@ def test_csv_preview_allows_foreign_country_without_estado(client, auth_headers)
     row = response.json()["rows"][0]
     assert row["status"] == "valid"
     assert row["estado"] == ""
+
+
+def test_csv_preview_allows_missing_cpf_header(client, auth_headers):
+    content = "\n".join([
+        "nome,instituicao,email,genero,cidade,estado,pais,toma cafe especial",
+        "Maria Silva,UFU,maria@example.com,Feminino,Uberlandia,MG,Brasil,Sim",
+    ])
+
+    response = client.post("/api/admin/importar-csv/preview", headers=auth_headers, files=csv_file(content))
+
+    assert response.status_code == 200
+    row = response.json()["rows"][0]
+    assert row["status"] == "valid"
+    assert row["cpf"] == ""
+
+
+def test_csv_preview_and_confirm_preserve_optional_sigla(client, auth_headers):
+    content = "\n".join([
+        "nome,instituicao,sigla,email,genero,cidade,estado,pais,toma cafe especial",
+        "Maria Silva,Universidade Federal de Uberlandia,UFU,maria@example.com,Feminino,Uberlandia,MG,Brasil,Sim",
+    ])
+
+    preview = client.post("/api/admin/importar-csv/preview", headers=auth_headers, files=csv_file(content))
+
+    assert preview.status_code == 200
+    row = preview.json()["rows"][0]
+    assert row["status"] == "valid"
+    assert row["sigla"] == "UFU"
+
+    confirm = client.post("/api/admin/importar-csv/confirm", headers=auth_headers, json={"rows": [row]})
+
+    assert confirm.status_code == 200
+    assert confirm.json()["criados"] == 1
+    cadastro = client.get("/api/admin/cadastros", headers=auth_headers).json()[0]
+    assert cadastro["sigla"] == "UFU"
+
+
+def test_csv_preview_normalizes_country_aliases(client, auth_headers):
+    content = "\n".join([
+        "nome,instituicao,email,cpf,genero,cidade,estado,pais,toma cafe especial",
+        "Maria Silva,UFU,maria@example.com,111,Feminino,Uberlandia,MG,BR,Sim",
+        "Giulia Rossi,Universita,giulia@example.com,222,Feminino,Roma,,Italia,Nao",
+        "John Smith,Company,john@example.com,333,Masculino,New York,,USA,Sim",
+    ])
+
+    response = client.post("/api/admin/importar-csv/preview", headers=auth_headers, files=csv_file(content))
+
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    assert [row["status"] for row in rows] == ["valid", "valid", "valid"]
+    assert [row["pais"] for row in rows] == ["Brasil", "Itália", "Estados Unidos"]
+
+
+def test_csv_preview_rejects_unknown_country(client, auth_headers):
+    content = "\n".join([
+        "nome,instituicao,email,cpf,genero,cidade,estado,pais,toma cafe especial",
+        "Maria Silva,UFU,maria@example.com,111,Feminino,Uberlandia,MG,Brazilll,Sim",
+    ])
+
+    response = client.post("/api/admin/importar-csv/preview", headers=auth_headers, files=csv_file(content))
+
+    assert response.status_code == 200
+    row = response.json()["rows"][0]
+    assert row["status"] == "error"
+    assert any("País não reconhecido" in error for error in row["errors"])
 
 
 def test_csv_confirm_ignores_database_duplicates(client, auth_headers, created_cadastro):

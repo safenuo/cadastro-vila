@@ -13,8 +13,9 @@ class TokenResponse(BaseModel):
 class CadastroCreate(BaseModel):
     nome: str
     instituicao: str
+    sigla: Optional[str] = ""
     email: EmailStr
-    cpf: str
+    cpf: Optional[str] = ""
     genero: str
     cidade: str
     estado: Optional[str] = ""
@@ -26,7 +27,6 @@ class CadastroCreate(BaseModel):
     @field_validator(
         "nome",
         "instituicao",
-        "cpf",
         "genero",
         "cidade",
         "pais",
@@ -53,6 +53,7 @@ class CadastroCreate(BaseModel):
 class CadastroUpdate(BaseModel):
     nome: Optional[str] = None
     instituicao: Optional[str] = None
+    sigla: Optional[str] = None
     email: Optional[EmailStr] = None
     cpf: Optional[str] = None
     genero: Optional[str] = None
@@ -70,7 +71,6 @@ class CadastroUpdate(BaseModel):
     @field_validator(
         "nome",
         "instituicao",
-        "cpf",
         "genero",
         "cidade",
         "pais",
@@ -85,6 +85,7 @@ class CadastroResponse(BaseModel):
     id: int
     nome: str
     instituicao: str
+    sigla: Optional[str] = ""
     email: str
     cpf: str
     genero: str
@@ -105,6 +106,7 @@ class CsvImportRow(BaseModel):
     row_number: int
     nome: str = ""
     instituicao: str = ""
+    sigla: str = ""
     email: str = ""
     cpf: str = ""
     genero: str = ""

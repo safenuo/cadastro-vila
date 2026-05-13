@@ -1,3 +1,59 @@
+import credential
+
+
+def test_credential_uses_uppercase_sigla_when_present(monkeypatch):
+    drawn_lines = []
+
+    def fake_draw_text_line(draw, text, *args, **kwargs):
+        drawn_lines.append(text)
+
+    monkeypatch.setattr(credential, "_draw_text_line", fake_draw_text_line)
+
+    credential.gerar_credencial(
+        nome="Laurence Rodrigues do Amaral",
+        instituicao="Universidade Federal de Uberlandia",
+        sigla=" ufu ",
+        cidade="Uberlandia",
+        pais="Brasil",
+    )
+
+    assert drawn_lines[0] == "UFU"
+
+
+def test_credential_uses_instituicao_when_sigla_is_empty(monkeypatch):
+    drawn_lines = []
+
+    def fake_draw_text_line(draw, text, *args, **kwargs):
+        drawn_lines.append(text)
+
+    monkeypatch.setattr(credential, "_draw_text_line", fake_draw_text_line)
+
+    credential.gerar_credencial(
+        nome="Laurence Rodrigues do Amaral",
+        instituicao="Universidade Federal de Uberlandia",
+        sigla="",
+        cidade="Uberlandia",
+        pais="Brasil",
+    )
+
+    assert drawn_lines[0] == "Universidade Federal de Uberlandia"
+
+
+def test_name_fallback_uses_first_and_last_before_ellipsis(monkeypatch):
+    full_name = "Isabella Maria Fernandes Albuquerque de Carvalho"
+
+    def fake_text_size(draw, text, font):
+        if text == full_name:
+            return (999, 10)
+        return (80, 10)
+
+    monkeypatch.setattr(credential, "_text_size", fake_text_size)
+
+    fitted_text, _ = credential._fit_name_line(None, full_name, 100)
+
+    assert fitted_text == "Isabella Carvalho"
+
+
 def test_authenticated_admin_can_get_credential_png(client, auth_headers, created_cadastro):
     response = client.get(
         f"/api/admin/credencial/{created_cadastro['id']}",

@@ -31,6 +31,7 @@ from schemas import (
 )
 from credential import gerar_credencial, gerar_credencial_pdf
 from auth import create_access_token, require_admin, verify_admin_credentials
+from countries import normalize_country
 
 def ensure_database_schema():
     """Aplica ajustes SQLite nao destrutivos para bancos antigos."""
@@ -44,6 +45,8 @@ def ensure_database_schema():
             conn.execute(text("ALTER TABLE cadastros ADD COLUMN aceitou_lgpd BOOLEAN NOT NULL DEFAULT 0"))
         if "lgpd_aceite_em" not in columns:
             conn.execute(text("ALTER TABLE cadastros ADD COLUMN lgpd_aceite_em DATETIME"))
+        if "sigla" not in columns:
+            conn.execute(text("ALTER TABLE cadastros ADD COLUMN sigla VARCHAR"))
         try:
             conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_cadastros_email_unique ON cadastros (email)"))
         except IntegrityError:
@@ -73,6 +76,9 @@ CSV_FIELD_ALIASES = {
     "instituicao empresa": "instituicao",
     "universidade": "instituicao",
     "empresa": "instituicao",
+    "sigla": "sigla",
+    "sigla instituicao": "sigla",
+    "sigla da instituicao": "sigla",
     "email": "email",
     "e mail": "email",
     "mail": "email",
@@ -94,6 +100,7 @@ CSV_FIELD_ALIASES = {
 CSV_FIELDS = [
     "nome",
     "instituicao",
+    "sigla",
     "email",
     "cpf",
     "genero",
@@ -108,7 +115,6 @@ REQUIRED_CADASTRO_FIELDS = [
     "nome",
     "instituicao",
     "email",
-    "cpf",
     "genero",
     "cidade",
     "pais",
@@ -152,7 +158,14 @@ def normalizar_header(value: str) -> str:
 
 
 def pais_e_brasil(value: str) -> bool:
-    return (value or "").strip().lower() == "brasil"
+    return normalize_country(value) == "Brasil"
+
+
+def validar_pais(value: str) -> str:
+    pais = normalize_country(value)
+    if not pais:
+        raise HTTPException(status_code=400, detail="Selecione um país válido.")
+    return pais
 
 
 def normalizar_estado_brasileiro(value: str) -> str | None:
@@ -201,6 +214,10 @@ def valor_booleano(value) -> bool:
     return normalized in {"sim", "s", "true", "1", "yes", "y", "aceito", "autorizo"}
 
 
+def normalizar_sigla(value: str) -> str:
+    return (value or "").strip()
+
+
 def mapear_linha_csv(raw_row: dict, field_map: dict) -> dict:
     mapped = {field: "" for field in CSV_FIELDS}
     for header, value in raw_row.items():
@@ -216,7 +233,6 @@ def validar_dados_importacao(row: dict) -> list:
     labels = {
         "nome": "Nome",
         "instituicao": "Instituicao",
-        "cpf": "CPF",
         "genero": "Genero",
         "cidade": "Cidade",
         "pais": "Pais",
@@ -229,6 +245,12 @@ def validar_dados_importacao(row: dict) -> list:
         errors.append("E-mail obrigatorio.")
     elif not email_valido(row["email"]):
         errors.append("E-mail invalido.")
+    if texto_obrigatorio(row.get("pais")):
+        pais_normalizado = normalize_country(row.get("pais", ""))
+        if pais_normalizado:
+            row["pais"] = pais_normalizado
+        else:
+            errors.append("País não reconhecido. Verifique a grafia ou selecione um país válido.")
     if pais_e_brasil(row.get("pais", "")):
         estado_normalizado = normalizar_estado_brasileiro(row.get("estado", ""))
         if not estado_normalizado:
@@ -242,6 +264,7 @@ def criar_cadastro_model(row: dict) -> Cadastro:
     cadastro = Cadastro(
         nome=row.get("nome", ""),
         instituicao=row.get("instituicao", ""),
+        sigla=normalizar_sigla(row.get("sigla", "")),
         email=normalizar_email(row.get("email", "")),
         cpf=row.get("cpf", ""),
         genero=row.get("genero", ""),
@@ -256,6 +279,7 @@ def criar_cadastro_model(row: dict) -> Cadastro:
     cadastro.credencial_png = gerar_credencial(
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
+        sigla=cadastro.sigla or "",
         cidade=cadastro.cidade,
         estado=cadastro.estado,
         pais=cadastro.pais,
@@ -274,7 +298,8 @@ def criar_cadastro(dados: CadastroCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Voce precisa autorizar o uso dos dados para continuar.")
 
     email = normalizar_email(str(dados.email))
-    estado = validar_estado_por_pais(dados.pais, dados.estado or "")
+    pais = validar_pais(dados.pais)
+    estado = validar_estado_por_pais(pais, dados.estado or "")
 
     # Verifica duplicata por e-mail
     existente = db.query(Cadastro).filter(func.lower(Cadastro.email) == email).first()
@@ -285,12 +310,13 @@ def criar_cadastro(dados: CadastroCreate, db: Session = Depends(get_db)):
     cadastro = Cadastro(
         nome=dados.nome,
         instituicao=dados.instituicao,
+        sigla=normalizar_sigla(dados.sigla or ""),
         email=email,
         cpf=dados.cpf,
         genero=dados.genero,
         cidade=dados.cidade,
         estado=estado,
-        pais=dados.pais,
+        pais=pais,
         toma_cafe_especial=dados.toma_cafe_especial,
         quantas_xicaras=dados.quantas_xicaras or "",
         aceitou_lgpd=True,
@@ -301,6 +327,7 @@ def criar_cadastro(dados: CadastroCreate, db: Session = Depends(get_db)):
     credencial_bytes = gerar_credencial(
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
+        sigla=cadastro.sigla or "",
         cidade=cadastro.cidade,
         estado=cadastro.estado,
         pais=cadastro.pais
@@ -388,7 +415,7 @@ async def preview_importar_csv(
     if not required.issubset(set(field_map.values())):
         raise HTTPException(
             status_code=400,
-            detail="CSV precisa conter nome, instituicao, email, cpf, genero, cidade, pais e toma_cafe_especial.",
+            detail="CSV precisa conter nome, instituicao, email, genero, cidade, pais e toma_cafe_especial.",
         )
 
     existing_emails = {normalizar_email(email) for (email,) in db.query(Cadastro.email).all() if email}
@@ -490,6 +517,7 @@ def obter_credencial(cadastro_id: int, db: Session = Depends(get_db), admin: str
     cadastro.credencial_png = gerar_credencial(
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
+        sigla=cadastro.sigla or "",
         cidade=cadastro.cidade,
         estado=cadastro.estado,
         pais=cadastro.pais,
@@ -513,6 +541,7 @@ def obter_credencial_pdf(cadastro_id: int, db: Session = Depends(get_db), admin:
     cadastro.credencial_png = gerar_credencial(
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
+        sigla=cadastro.sigla or "",
         cidade=cadastro.cidade,
         estado=cadastro.estado,
         pais=cadastro.pais,
@@ -578,16 +607,21 @@ def editar_cadastro(
 
     for field in CSV_FIELDS:
         if field in update_data:
-            setattr(cadastro, field, update_data[field] or "")
+            value = normalizar_sigla(update_data[field]) if field == "sigla" else (update_data[field] or "")
+            setattr(cadastro, field, value)
+    if "cpf" in dados.model_fields_set:
+        cadastro.cpf = dados.cpf or ""
 
     for field in REQUIRED_CADASTRO_FIELDS:
         if not texto_obrigatorio(getattr(cadastro, field, "")):
             raise HTTPException(status_code=400, detail=f"{field} obrigatorio.")
+    cadastro.pais = validar_pais(cadastro.pais)
     cadastro.estado = validar_estado_por_pais(cadastro.pais, cadastro.estado)
 
     cadastro.credencial_png = gerar_credencial(
         nome=cadastro.nome,
         instituicao=cadastro.instituicao,
+        sigla=cadastro.sigla or "",
         cidade=cadastro.cidade,
         estado=cadastro.estado,
         pais=cadastro.pais,

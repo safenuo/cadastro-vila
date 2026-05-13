@@ -8,6 +8,7 @@ class Cadastro(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     nome = Column(String, nullable=False)
     instituicao = Column(String, nullable=False, default="")
+    sigla = Column(String, nullable=True)
     email = Column(String, nullable=False, unique=True, index=True)
     cpf = Column(String, nullable=False, default="")
     genero = Column(String, nullable=False, default="")
