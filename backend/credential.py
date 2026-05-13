@@ -147,8 +147,8 @@ def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str, estado
     if fitted_name:
         draw.text((text_left, _mm(3.5)), fitted_name, fill=text_fill, font=name_font)
     _draw_text_line(draw, instituicao_text, text_left, _mm(10.0), full_text_width, 12, 10, text_fill)
-    _draw_text_line(draw, cidade_text, text_left, _mm(15.8), lower_text_width, 12, 10, text_fill)
-    _draw_text_line(draw, pais_text, text_left, _mm(21.4), lower_text_width, 12, 10, text_fill)
+    _draw_text_line(draw, cidade_text, text_left, _mm(15.8), lower_text_width, 12, 8, text_fill)
+    _draw_text_line(draw, pais_text, text_left, _mm(21.4), lower_text_width, 12, 8, text_fill)
 
     img_bytes = io.BytesIO()
     img.save(img_bytes, format="PNG", dpi=(LABEL_DPI, LABEL_DPI))
