@@ -71,6 +71,43 @@ def _fit_text_line(draw: ImageDraw.ImageDraw, text: str, max_width: int, max_pt:
     return _truncate_to_width(draw, text, font, max_width), font
 
 
+def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int, max_lines: int):
+    words = " ".join((text or "").strip().split()).split()
+    if not words:
+        return []
+
+    lines = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if _text_size(draw, candidate, font)[0] <= max_width:
+            current = candidate
+            continue
+
+        if current:
+            lines.append(current)
+            current = word
+        else:
+            lines.append(_truncate_to_width(draw, word, font, max_width))
+            current = ""
+
+        if len(lines) == max_lines:
+            break
+
+    if current and len(lines) < max_lines:
+        lines.append(current)
+
+    used_words = " ".join(lines).replace("...", "").split()
+    if len(lines) == max_lines and len(used_words) < len(words):
+        lines[-1] = _truncate_to_width(draw, f"{lines[-1]} {' '.join(words[len(used_words):])}", font, max_width)
+
+    return lines
+
+
+def _line_height(draw: ImageDraw.ImageDraw, font: ImageFont.ImageFont) -> int:
+    return max(_text_size(draw, "Ag", font)[1], 1)
+
+
 def _first_last_name(text: str) -> str:
     parts = " ".join((text or "").strip().split()).split()
     if len(parts) <= 2:
@@ -93,6 +130,32 @@ def _draw_text_line(draw: ImageDraw.ImageDraw, text: str, x: int, y: int, max_wi
     fitted_text, font = _fit_text_line(draw, text, max_width, max_pt, min_pt, bold=bold)
     if fitted_text:
         draw.text((x, y), fitted_text, fill=fill, font=font)
+
+
+def _institution_layout(draw: ImageDraw.ImageDraw, text: str, max_width: int, max_bottom: int):
+    start_y = _mm(10.0)
+    city_country_reserved = _mm(9.4)
+    gap = _mm(0.7)
+    for pt_size in range(12, 7, -1):
+        font = _font(_pt(pt_size))
+        lines = _wrap_text(draw, text, font, max_width, 2)
+        if not lines:
+            return [], font, start_y, gap
+        total_height = len(lines) * _line_height(draw, font) + max(len(lines) - 1, 0) * gap
+        if start_y + total_height + city_country_reserved <= max_bottom:
+            return lines, font, start_y, gap
+
+    font = _font(_pt(8))
+    lines = _wrap_text(draw, text, font, max_width, 2)
+    return lines, font, start_y, gap
+
+
+def _draw_institution_block(draw: ImageDraw.ImageDraw, text: str, x: int, max_width: int, fill, max_bottom: int) -> int:
+    lines, font, y, gap = _institution_layout(draw, text, max_width, max_bottom)
+    for line in lines:
+        draw.text((x, y), line, fill=fill, font=font)
+        y += _line_height(draw, font) + gap
+    return y
 
 
 def _paste_logo_bottom_right(img: Image.Image, draw: ImageDraw.ImageDraw):
@@ -146,9 +209,15 @@ def gerar_credencial(nome: str, instituicao: str, cidade: str, pais: str, estado
     fitted_name, name_font = _fit_name_line(draw, nome_text, full_text_width)
     if fitted_name:
         draw.text((text_left, _mm(3.5)), fitted_name, fill=text_fill, font=name_font)
-    _draw_text_line(draw, instituicao_text, text_left, _mm(10.0), full_text_width, 12, 10, text_fill)
-    _draw_text_line(draw, cidade_text, text_left, _mm(15.8), lower_text_width, 12, 8, text_fill)
-    _draw_text_line(draw, pais_text, text_left, _mm(21.4), lower_text_width, 12, 8, text_fill)
+    if sigla_text:
+        _draw_text_line(draw, instituicao_text, text_left, _mm(10.0), full_text_width, 12, 10, text_fill)
+        city_y = _mm(15.8)
+    else:
+        next_y = _draw_institution_block(draw, instituicao_text, text_left, full_text_width, text_fill, _mm(27.4))
+        city_y = max(_mm(15.8), next_y + _mm(0.5))
+    country_y = city_y + _mm(5.6)
+    _draw_text_line(draw, cidade_text, text_left, city_y, lower_text_width, 12, 6, text_fill)
+    _draw_text_line(draw, pais_text, text_left, country_y, lower_text_width, 12, 6, text_fill)
 
     img_bytes = io.BytesIO()
     img.save(img_bytes, format="PNG", dpi=(LABEL_DPI, LABEL_DPI))

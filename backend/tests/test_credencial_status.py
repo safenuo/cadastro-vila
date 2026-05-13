@@ -21,12 +21,13 @@ def test_credential_uses_uppercase_sigla_when_present(monkeypatch):
 
 
 def test_credential_uses_instituicao_when_sigla_is_empty(monkeypatch):
-    drawn_lines = []
+    institution_blocks = []
 
-    def fake_draw_text_line(draw, text, *args, **kwargs):
-        drawn_lines.append(text)
+    def fake_draw_institution_block(draw, text, *args, **kwargs):
+        institution_blocks.append(text)
+        return 0
 
-    monkeypatch.setattr(credential, "_draw_text_line", fake_draw_text_line)
+    monkeypatch.setattr(credential, "_draw_institution_block", fake_draw_institution_block)
 
     credential.gerar_credencial(
         nome="Laurence Rodrigues do Amaral",
@@ -36,7 +37,22 @@ def test_credential_uses_instituicao_when_sigla_is_empty(monkeypatch):
         pais="Brasil",
     )
 
-    assert drawn_lines[0] == "Universidade Federal de Uberlandia"
+    assert institution_blocks[0] == "Universidade Federal de Uberlandia"
+
+
+def test_institution_without_sigla_wraps_to_multiple_lines():
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (credential.LABEL_WIDTH_PX, credential.LABEL_HEIGHT_PX))
+    draw = ImageDraw.Draw(img)
+    lines, _, _, _ = credential._institution_layout(
+        draw,
+        "Instituto Federal do Triangulo Mineiro Campus Patos de Minas",
+        credential._mm(18),
+        credential._mm(27.4),
+    )
+
+    assert len(lines) == 2
 
 
 def test_name_fallback_uses_first_and_last_before_ellipsis(monkeypatch):
