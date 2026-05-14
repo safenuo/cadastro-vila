@@ -40,7 +40,16 @@ const COPY = {
     languageLabel: 'Idioma',
     open: 'Cadastros Abertos',
     title: 'Cadastro Vila Café Internacional 2026',
-    date: '14 a 17 de maio de 2026 • Patos de Minas, MG',
+    subtitle: 'Espaço dos Saberes e Espaço dos Sabores',
+    date: '16 e 17 de maio de 2026 • Patos de Minas, MG',
+    location: 'Praça Dom Eduardo',
+    programTitle: 'Programação',
+    saturday: 'Sábado, 16 de maio',
+    saturdayTime: '9h00 às 18h00',
+    saturdayLink: 'Ver sábado',
+    sunday: 'Domingo, 17 de maio',
+    sundayTime: '9h00 às 13h00',
+    sundayLink: 'Ver domingo',
     formTitle: 'Dados do Participante',
     formSubtitle: 'Preencha seus dados para garantir sua presença no evento.',
     name: 'Nome Completo',
@@ -90,7 +99,16 @@ const COPY = {
     languageLabel: 'Language',
     open: 'Registration Open',
     title: 'Vila Café International 2026 Registration',
-    date: 'May 14-17, 2026 • Patos de Minas, Brazil',
+    subtitle: 'Knowledge Space and Flavor Space',
+    date: 'May 16-17, 2026 • Patos de Minas, Brazil',
+    location: 'Praça Dom Eduardo',
+    programTitle: 'Schedule',
+    saturday: 'Saturday, May 16',
+    saturdayTime: '9:00 AM to 6:00 PM',
+    saturdayLink: 'View Saturday',
+    sunday: 'Sunday, May 17',
+    sundayTime: '9:00 AM to 1:00 PM',
+    sundayLink: 'View Sunday',
     formTitle: 'Participant Information',
     formSubtitle: 'Fill in your information to confirm your attendance.',
     name: 'Full Name',
@@ -280,12 +298,47 @@ export default function CadastroPage() {
               <span className="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
               <span className="text-white/90 text-xs font-sans tracking-widest uppercase font-semibold">{t.open}</span>
             </div>
-            <h1 className="stagger-item text-5xl md:text-7xl font-serif text-white font-bold leading-tight mb-6">
+            <h1 className="stagger-item text-4xl md:text-6xl lg:text-7xl font-serif text-white font-bold leading-tight mb-4">
               {t.title}
             </h1>
-            <p className="stagger-item text-xl text-white/70 font-sans max-w-xl leading-relaxed">
+            <p className="stagger-item text-2xl md:text-3xl text-white/85 font-serif font-semibold max-w-3xl leading-snug mb-5">
+              {t.subtitle}
+            </p>
+            <p className="stagger-item text-lg md:text-xl text-white/75 font-sans max-w-2xl leading-relaxed">
               {t.date}
             </p>
+            <div className="stagger-item mt-3 space-y-1 text-base md:text-lg text-white/70 font-sans leading-relaxed">
+              <p>{t.location}</p>
+            </div>
+            <div className="stagger-item mt-6 max-w-2xl font-sans">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-white/65">{t.programTitle}</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/18 bg-white/10 p-4 text-white/80 backdrop-blur-md">
+                  <p className="text-sm font-bold text-white">{t.saturday}</p>
+                  <p className="mt-1 text-sm text-white/70">{t.saturdayTime}</p>
+                  <a
+                    href="https://vilacafe.dasementeaxicara.cafe/internacional/programacao.html#sabado"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex rounded-full border border-white/25 px-3 py-1 text-xs font-semibold text-white/90 transition-colors hover:bg-white/15"
+                  >
+                    {t.saturdayLink}
+                  </a>
+                </div>
+                <div className="rounded-2xl border border-white/18 bg-white/10 p-4 text-white/80 backdrop-blur-md">
+                  <p className="text-sm font-bold text-white">{t.sunday}</p>
+                  <p className="mt-1 text-sm text-white/70">{t.sundayTime}</p>
+                  <a
+                    href="https://vilacafe.dasementeaxicara.cafe/internacional/programacao.html#domingo"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex rounded-full border border-white/25 px-3 py-1 text-xs font-semibold text-white/90 transition-colors hover:bg-white/15"
+                  >
+                    {t.sundayLink}
+                  </a>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
